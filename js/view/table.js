@@ -377,9 +377,10 @@ export class Table3D {
         const step = (TW + GAP) * sc;
         const total = (hand.length + (drawn ? 1 : 0)) * step + (drawn ? 0.4 * sc : 0);
         const k = sc / MY_SCALE;
+        // 上家（左）の副露が手前の左端に並ぶので、そのときは手牌を右へ寄せる
+        const leftLimit = game.players[3].melds.length ? -8.7 : -10.2 * k;
         let x0 = Math.min(-8.4 * k, cursor - 0.6 - total);
-        // 手牌が左にはみ出さないよう、右端との兼ね合いで決める
-        x0 = Math.max(x0, -10.2 * k);
+        x0 = Math.max(x0, leftLimit);
         const yBase = (TH / 2) * Math.cos(MY_TILT) * sc + (TT / 2) * Math.sin(MY_TILT) * sc;
         const place = (t, i, extra) => {
           let y = yBase, z = MY_HAND_Z;
@@ -550,14 +551,14 @@ export class Table3D {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#e8f3f2';
-    ctx.font = `700 64px ${font}`;
-    ctx.fillText(info.roundLabel, S / 2, 410);
+    ctx.font = `700 70px ${font}`;
+    ctx.fillText(info.roundLabel, S / 2, 395);
     ctx.fillStyle = '#7ff0e0';
-    ctx.font = `800 150px ${font}`;
-    ctx.fillText(String(info.remaining), S / 2, 545);
-    ctx.font = `600 40px ${font}`;
-    ctx.fillStyle = '#9fb6b8';
-    ctx.fillText(`${info.honba}本場   供託${info.sticks}`, S / 2, 650);
+    ctx.font = `800 170px ${font}`;
+    ctx.fillText(String(info.remaining), S / 2, 530);
+    ctx.font = `700 54px ${font}`;
+    ctx.fillStyle = '#b9d0d2';
+    ctx.fillText(`${info.honba}本場  供託${info.sticks}`, S / 2, 655);
 
     for (let s = 0; s < 4; s++) {
       const seat = info.seats[s];
@@ -583,8 +584,8 @@ export class Table3D {
       ctx.fillText(WIND_NAMES[seat.wind], -282, 342);
       // 点数
       ctx.fillStyle = '#ffd877';
-      ctx.font = `800 76px ${font}`;
-      ctx.fillText(String(seat.score), 50, 342);
+      ctx.font = `800 92px ${font}`;
+      ctx.fillText(String(seat.score), 50, 345);
       // 立直棒
       if (seat.riichi) {
         ctx.fillStyle = '#f4f4f4';

@@ -98,6 +98,8 @@ button { font-family: inherit; cursor: pointer; }
   background: rgba(10, 20, 30, 0.72); border: 1px solid rgba(120, 170, 200, 0.35); border-radius: 8px;
   padding: 0.6vh 1.2vw; font-size: calc(var(--u) * 2.6); color: #dfeaf0; font-weight: 700; pointer-events: none;
 }
+.mode-dora { display: flex; gap: 2px; margin-top: 0.6vh; }
+.mode-dora .tile-img { width: calc(var(--u) * 4.6); margin-bottom: calc(var(--u) * 0.7); }
 .round-btn {
   position: absolute; right: calc(env(safe-area-inset-right) + 1.2vw); top: 1.4vh;
   width: calc(var(--u) * 8); height: calc(var(--u) * 8); min-width: 40px; min-height: 40px; border-radius: 50%;
@@ -261,3 +263,5 @@ button { font-family: inherit; cursor: pointer; }
   .res-scores { margin-top: calc(var(--u) * 1); }
   .res-score { padding: calc(var(--u) * 0.6) calc(var(--u) * 1); }
 }
+.tile-img.called { filter: brightness(0.82); box-shadow: 0 calc(var(--u) * 0.7) 0 #ffcf4a, 0 calc(var(--u) * 0.9) calc(var(--u) * 1) rgba(0,0,0,0.5); }
+.res-dora > div { display: flex; align-items: center; }

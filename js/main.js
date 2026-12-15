@@ -225,6 +225,14 @@ function refresh() {
   table.drawPanel(panelInfo(game, turnSeat));
   ui.updateSeats(game, turnSeat);
   table.myHandIds = new Set(game.players[0].hand.map((t) => t.id));
+  // 左上にもドラ表示牌を出す（お手本と同じ位置）
+  const box = $('#mode-label .mode-dora');
+  const key = game.doraIndicators.map((t) => t.id).join();
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    box.innerHTML = '';
+    for (let i = 0; i < 5; i++) box.appendChild(ui.tileImg(game.doraIndicators[i] || null));
+  }
 }
 
 const ANNOUNCE = {
@@ -248,7 +256,7 @@ function announcePos(seat, big) {
 
 const hooks = {
   async gameStart(g) {
-    $('#mode-label').textContent = `四人・${g.settings.length === 'tonpu' ? '東風戦' : '半荘戦'}${g.settings.aka ? '・赤あり' : ''}`;
+    $('#mode-label .mode-text').textContent = `四人・${g.settings.length === 'tonpu' ? '東風戦' : '半荘戦'}${g.settings.aka ? '・赤あり' : ''}`;
   },
   async roundStart(g) {
     turnSeat = g.dealer;
