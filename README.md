@@ -182,6 +182,7 @@ npm test
 - `tests/score.test.js`：向聴数・待ち・役・符・点数の計算
 - `tests/simulate.test.js`：CPU 4人で半荘を30回回して、点数の合計や手牌の枚数が崩れないことを確認。達人3人と入門1人で打ち、達人の平均点のほうが高いことも確認
 
+- `tests/electron-update.cjs`：インストールした古い Windows版を起動して、本物の GitHub のリリースから更新できることを確認（リリース後に GitHub Actions で実行）
 - `tests/electron-smoke.cjs`：Windows版（Electron）を実際に起動して、表示・ダウンロードボタンが出ないこと・フォント・自動セーブ・つづきから・書き出し／読み込み・外部通信がないこと・更新のお知らせ → ダウンロード → 再起動して更新の流れを確認（`node tests/electron-smoke.cjs <exe のパス>`。GitHub Actions ではインストール後の exe で実行）
 
 Windows版の更新のお知らせは、`MAHJONG3D_FAKE_UPDATE=1.2.0 npm run desktop` のように起動すると、通信せずに見た目と流れだけ確かめられます（開発中の `npm run desktop` では本物の更新確認はしません）。
@@ -217,6 +218,8 @@ npm run dist:win    # dist/Mahjong3D-Setup.exe を作成（Windows 上で実行�
 
   タグと `package.json` のバージョンが違うときは、ビルドを止めてリリースを作りません。
 
+  リリースを置いたあと、続けて「update-test」が動きます。バージョン 0.0.1 の Windows版をインストールして起動し、本物のリリースから「新しいバージョンがあります」→ 更新する → 再起動して更新 まで進めて、インストールされた exe が新しいバージョンになることを確かめます（Actions の画面から手動で実行すると、最新リリースに対して同じ確認をします）。
+
 Web版の「Windows版をダウンロード」ボタンは `https://github.com/kimu22734121-byte/mahjong-3d/releases/latest/download/Mahjong3D-Setup.exe` を指しています。これは GitHub が「最新のリリースにある `Mahjong3D-Setup.exe`」に転送してくれる URL で、ファイル名にバージョンを入れていないので、バージョンを上げてもリンクを直す必要はありません。
 
 ## バージョンの上げ方とリリースの手順
@@ -249,7 +252,7 @@ Web版の「Windows版をダウンロード」ボタンは `https://github.com/k
    git push origin v1.2.0
    ```
 
-3. GitHub の「Actions」タブで「Windows版のビルド」が動き出します（5分ほど）。緑のチェックになれば完了です。
+3. GitHub の「Actions」タブで「Windows版のビルド」が動き出します（ビルドとリリースで5分ほど、続く更新の確認で5〜10分ほど）。緑のチェックになれば完了です。
 4. 「Releases」に「麻雀 3D v1.2.0」ができて、`Mahjong3D-Setup.exe` などが置かれていることを確認します。リリースノートは前のリリースからのプルリクエストの一覧で自動作成されます（あとから編集できます）。
 5. これで次のことが自動で行われます。
    - Web版の「Windows版をダウンロード」ボタンから新しい exe が落とせる

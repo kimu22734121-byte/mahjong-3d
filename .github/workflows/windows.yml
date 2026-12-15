@@ -88,3 +88,64 @@ jobs:
             gh release create $tag @files --repo '${{ github.repository }}' --title "麻雀 3D $tag" --generate-notes --latest
           }
           if ($LASTEXITCODE -ne 0) { throw 'リリースに置けませんでした' }
+
+  # リリースした exe で、古いバージョンから本当に更新できるかを確かめる
+  # （タグの push でリリースしたあと。手動実行では最新リリースに対して確認する）
+  update-test:
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 依存パッケージのインストール
+        run: npm ci
+
+      - name: 古いバージョン（0.0.1）をビルドしてインストール
+        shell: pwsh
+        run: |
+          $env:EXPECTED = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          "EXPECTED=$env:EXPECTED" | Out-File -FilePath $env:GITHUB_ENV -Append
+          npm version 0.0.1 --no-git-tag-version --allow-same-version
+          npx electron-builder --win nsis --x64 --publish never
+          if ($LASTEXITCODE -ne 0) { throw 'ビルドに失敗しました' }
+          Start-Process -FilePath dist\Mahjong3D-Setup.exe -ArgumentList '/S' -Wait
+
+      - name: 起動して最新リリースへ更新
+        shell: pwsh
+        env:
+          SMOKE_OUT: ${{ runner.temp }}\update
+        run: |
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Mahjong3D\Mahjong3D.exe'
+          $before = (Get-Item $exe).VersionInfo.ProductVersion
+          Write-Host "更新前のバージョン：$before"
+          # リリース直後は GitHub 側の反映が遅れることがあるので、最大3回試す
+          $ok = $false
+          for ($i = 1; $i -le 3 -and -not $ok; $i++) {
+            node tests/electron-update.cjs "$exe" $env:EXPECTED
+            if ($LASTEXITCODE -eq 0) { $ok = $true } else { Write-Host "やり直します（$i 回目）"; Start-Sleep 60 }
+          }
+          if (-not $ok) { throw '更新のお知らせが出ませんでした' }
+          # インストーラーが終わるのを待つ
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep 5
+            $now = (Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+            if ($now -like "$env:EXPECTED*") { break }
+          }
+          Write-Host "更新後のバージョン：$now"
+          Get-Process Mahjong3D -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not ($now -like "$env:EXPECTED*")) { throw "更新後のバージョンが $env:EXPECTED になっていません" }
+
+      - name: 確認時の画面を保存
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-screenshots
+          path: ${{ runner.temp }}\update\*.png
+          if-no-files-found: ignore
