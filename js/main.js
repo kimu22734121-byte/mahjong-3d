@@ -15,7 +15,7 @@ const $ = (sel) => document.querySelector(sel);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 設定 ----------
-const DEFAULTS = { length: 'hanchan', aka: true, levels: [2, 2, 2], sound: true, bgm: true };
+const DEFAULTS = { length: 'hanchan', aka: true, levels: [2, 2, 2], sound: true, bgm: true, river: 'me' };
 function loadSettings() {
   try {
     const s = JSON.parse(localStorage.getItem('mahjong3d-settings') || '{}');
@@ -66,6 +66,7 @@ async function init() {
   }
   ui = new UI(faceUrls, sound);
   table.onLand = (kind) => sound.play(kind === 'draw' ? 'draw' : kind === 'discard' ? 'discard' : 'call');
+  table.riverToMe = settings.river !== 'player';
   setupSettingsUI();
   setupTitle();
   setupInput();
@@ -127,10 +128,12 @@ function applySettings(s) {
   if (typeof s.aka === 'boolean') settings.aka = s.aka;
   if (typeof s.sound === 'boolean') settings.sound = s.sound;
   if (typeof s.bgm === 'boolean') settings.bgm = s.bgm;
+  if (s.river === 'me' || s.river === 'player') settings.river = s.river;
   if (Array.isArray(s.levels) && s.levels.length === 3 && s.levels.every((l) => Number.isInteger(l) && l >= 0 && l <= 4)) settings.levels = s.levels.slice();
   saveSettings();
   sound.setVolume(settings.sound ? 0.8 : 0);
   music.setEnabled(settings.bgm);
+  applyRiverFacing();
   refreshSettingsUI();
 }
 
@@ -203,6 +206,12 @@ function showTitle() {
 
 // ---------- 設定画面 ----------
 let refreshSettingsUI = () => {};
+// 相手の捨て牌を自分向きに置くかどうか
+function applyRiverFacing() {
+  if (!table) return;
+  table.riverToMe = settings.river !== 'player';
+  if (table.lastGame) table.layout(table.lastGame, { fast: true });
+}
 function setupSettingsUI() {
   document.querySelectorAll('.cpu-row .level').forEach((el) => {
     LEVEL_NAMES.forEach((n, i) => {
@@ -229,6 +238,7 @@ function setupSettingsUI() {
       settings[key] = v === 'true' ? true : v === 'false' ? false : v;
       if (key === 'sound') { sound.setVolume(settings.sound ? 0.8 : 0); }
       if (key === 'bgm') { sound.unlock(); music.setEnabled(settings.bgm); music.resume(); }
+      if (key === 'river') applyRiverFacing();
       sound.play('button');
       saveSettings();
       refresh();
@@ -384,10 +394,18 @@ const hooks = {
     music.duck(false);
     music.play('game');
     refresh();
+    // 牌を全部山に並べてから、4枚ずつ配る
+    table.dealStage = 0;
     await table.layout(g, { instant: true });
     const label = `${WIND_NAMES[g.roundWind]}${['一', '二', '三', '四'][g.kyoku]}局`;
     ui.announce(g.honba ? `${label} ${g.honba}本場` : label, { size: 'mid', color: 'blue', duration: 1400 });
-    await sleep(1200);
+    await sleep(params.get('fast') ? 100 : 700);
+    for (let st = 1; st <= 4; st++) {
+      table.dealStage = st;
+      await table.layout(g, { deal: true });
+    }
+    table.dealStage = null;
+    await table.layout(g, { fast: true });
   },
   async draw(g, seat, tile) {
     turnSeat = seat;
