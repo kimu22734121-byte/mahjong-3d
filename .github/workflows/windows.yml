@@ -1,7 +1,7 @@
 # Windows版（インストーラー exe）のビルドと配布
 # - PR と main への push：ビルドして、インストール・起動・セーブ・更新のお知らせを確認（exe は Artifacts に置く）
-# - v1.2.3 のようなタグを push したとき：同じ確認をしてから GitHub のリリースを作り、
-#   Mahjong3D-Setup.exe と自動更新用の latest.yml・blockmap を置く
+# - v1.2.3 のようなタグを push したとき、または「リリース」ワークフロー（release.yml）から呼ばれたとき：
+#   同じ確認をしてから GitHub のリリースを作り、Mahjong3D-Setup.exe と自動更新用の latest.yml・blockmap を置く
 name: Windows版のビルド
 
 on:
@@ -10,9 +10,19 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: リリースするタグ（例：v1.2.0）
+        type: string
+        required: true
 
 permissions:
   contents: write
+
+env:
+  # リリースするタグ。タグの push か release.yml からの呼び出しのときだけ値が入る
+  RELEASE_TAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
 
 jobs:
   windows:
@@ -20,6 +30,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-node@v4
         with:
@@ -33,10 +45,10 @@ jobs:
         run: npm test
 
       - name: タグと package.json のバージョンが同じか確認
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.RELEASE_TAG != ''
         shell: pwsh
         run: |
-          $tag = '${{ github.ref_name }}'
+          $tag = $env:RELEASE_TAG
           $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
           if ($tag -ne "v$ver") { throw "タグ $tag と package.json のバージョン $ver が違います。npm version で上げてからタグを push してください" }
 
@@ -73,12 +85,12 @@ jobs:
           path: dist/Mahjong3D-Setup.exe
 
       - name: GitHub のリリースに置く
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.RELEASE_TAG != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = '${{ github.ref_name }}'
+          $tag = $env:RELEASE_TAG
           $files = @('dist/Mahjong3D-Setup.exe', 'dist/Mahjong3D-Setup.exe.blockmap', 'dist/latest.yml')
           foreach ($f in $files) { if (-not (Test-Path $f)) { throw "$f がありません" } }
           gh release view $tag --repo '${{ github.repository }}' *> $null
@@ -93,11 +105,13 @@ jobs:
   # （タグの push でリリースしたあと。手動実行では最新リリースに対して確認する）
   update-test:
     needs: windows
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    if: inputs.tag != '' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-node@v4
         with:

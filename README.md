@@ -166,7 +166,7 @@ build/icon.png        Windows版のアイコン（緑のフェルトと木のフ
 tools/build-fonts.py  フォントのサブセットを作り直すスクリプト
 tools/build-icon.cjs  アイコンを作り直すスクリプト（npm start 中に node tools/build-icon.cjs build/icon.png）
 tests/                自動テスト
-.github/workflows/    Windows版のビルドとテスト（GitHub Actions）
+.github/workflows/    windows.yml：Windows版のビルド・テスト・リリース／release.yml：ボタンでリリース（GitHub Actions）
 ```
 
 Web版とWindows版でコードは共通です。`js/main.js` は `window.desktop` があるとき（Windows版）だけ、ダウンロードボタンを隠し、保存ダイアログを使います。
@@ -211,7 +211,7 @@ npm run dist:win    # dist/Mahjong3D-Setup.exe を作成（Windows 上で実行�
 インストーラーは electron-builder の NSIS 形式です。Linux で作るには wine が必要なため、通常は GitHub Actions（`.github/workflows/windows.yml`、Windows 上で実行）で作ります。
 
 - **プルリクエストと `main` への push**：テスト → exe の作成 → サイレントインストール → インストールした exe でスモークテスト（更新のお知らせの流れも確認）。exe はワークフローの成果物（Artifacts）からダウンロードできます。
-- **`v` で始まるタグの push**（例：`v1.2.0`）：同じ手順のあと、GitHub のリリース「麻雀 3D v1.2.0」を作り、次の3つを置きます。
+- **「リリース」ワークフローの実行、または `v` で始まるタグの push**（例：`v1.2.0`）：同じ手順のあと、GitHub のリリース「麻雀 3D v1.2.0」を作り、次の3つを置きます。
   - `Mahjong3D-Setup.exe`：インストーラー（Web版のダウンロードボタンのリンク先）
   - `latest.yml`：Windows版の更新確認が読むバージョン情報
   - `Mahjong3D-Setup.exe.blockmap`：更新のダウンロードを小さくするための情報
@@ -228,34 +228,51 @@ Web版の「Windows版をダウンロード」ボタンは `https://github.com/k
 
 | 変更の内容 | 上げ方 | 例 |
 | --- | --- | --- |
-| 不具合の修正だけ | `npm version patch` | 1.1.0 → 1.1.1 |
-| 機能の追加・見た目の変更 | `npm version minor` | 1.1.0 → 1.2.0 |
-| 大きな作り直し・セーブデータの互換がなくなる変更 | `npm version major` | 1.1.0 → 2.0.0 |
+| 不具合の修正だけ | patch | 1.1.0 → 1.1.1 |
+| 機能の追加・見た目の変更 | minor | 1.1.0 → 1.2.0 |
+| 大きな作り直し・セーブデータの互換がなくなる変更 | major | 1.1.0 → 2.0.0 |
+| 今の番号のまま出す（まだ一度もリリースしていない番号のとき） | そのまま | 1.1.0 → 1.1.0 |
 
-### 手順
+### ボタンでリリースする（おすすめ）
+
+ブラウザだけでできます。git もコマンドも要りません。
 
 1. リリースしたい変更を `main` にマージしておきます（README の更新も忘れずに）。
-2. 手元で `main` を最新にして、バージョンを上げます。
+2. GitHub のリポジトリで「**Actions**」タブを開き、左の一覧から「**リリース**」を選びます。
+3. 右側の「**Run workflow**」を押します。
+   - 「Use workflow from」は `main` のままにします。
+   - 「バージョンの上げ方」で patch・minor・major・そのまま のどれかを選びます（上の表を参考に）。
+4. 緑の「**Run workflow**」ボタンを押します。これだけです。
 
-   ```bash
-   git switch main
-   git pull
-   npm version minor        # package.json と package-lock.json を書き換えて、コミットとタグ v1.2.0 を作る
-   git push origin main --follow-tags
-   ```
+あとは自動で次のように進みます（全部で10〜15分ほど）。
 
-   `main` に直接 push できない設定にしている場合は、ブランチで `npm version minor --no-git-tag-version` を実行してプルリクエストでマージし、そのあと `main` でタグだけ打ちます。
+1. 「バージョンを決めてタグを作る」：`package.json` のバージョンを上げて `main` にコミットし、タグ（例：`v1.2.0`）を作ります。「そのまま」のときはコミットせず、今の番号でタグを作ります。
+2. 「Windows版をビルドしてリリース」：テスト → exe の作成 → インストールして確認 → リリース「麻雀 3D v1.2.0」を作って exe などを置く → 古いバージョンから本当に更新できるかの確認。
 
-   ```bash
-   git switch main && git pull
-   git tag v1.2.0           # package.json の version と同じ番号に v を付ける
-   git push origin v1.2.0
-   ```
+全部に緑のチェックが付けば完了です。
 
-3. GitHub の「Actions」タブで「Windows版のビルド」が動き出します（ビルドとリリースで5分ほど、続く更新の確認で5〜10分ほど）。緑のチェックになれば完了です。
-4. 「Releases」に「麻雀 3D v1.2.0」ができて、`Mahjong3D-Setup.exe` などが置かれていることを確認します。リリースノートは前のリリースからのプルリクエストの一覧で自動作成されます（あとから編集できます）。
-5. これで次のことが自動で行われます。
-   - Web版の「Windows版をダウンロード」ボタンから新しい exe が落とせる
-   - インストール済みの Windows版を起動すると「新しいバージョンがあります」と出る
+- Web版の「Windows版をダウンロード」ボタンから新しい exe が落とせます。
+- インストール済みの Windows版を起動すると「新しいバージョンがあります」と出ます。
+- リリースノートは、前のリリースからのプルリクエストの一覧で自動で作られます（Releases の画面からあとで編集できます）。
 
-ビルドが失敗したときは、Actions のログを見て直し、タグを打ち直します（`git tag -d v1.2.0 && git push origin :refs/tags/v1.2.0` で消してから、もう一度タグを打って push）。リリースができる前に失敗した場合は、リリースは作られていません。
+**うまくいかないとき**
+
+- 「〜はもうリリースされています」で止まった：その番号はリリース済みです。patch などを選んでやり直してください。
+- ビルドや確認で失敗した（赤い ×）：リリースは作られていません（作られたあとの「更新の確認」だけ失敗した場合は、リリースは出ています）。原因を直して `main` にマージし、もう一度「そのまま」で実行すると、同じ番号でやり直せます。
+
+### コマンドでリリースする
+
+手元に git がある場合は、タグを push してもリリースできます（ボタンと同じビルドが動きます）。
+
+```bash
+git switch main
+git pull
+npm version minor        # package.json と package-lock.json を書き換えて、コミットとタグ v1.2.0 を作る
+git push origin main --follow-tags
+```
+
+タグと `package.json` のバージョンが違うと、ビルドを止めてリリースを作りません。
+
+### GitHub の Releases 画面から作る場合
+
+「Draft a new release」で新しいタグを作って公開しても、タグができるのでビルドが動き、あとから exe がそのリリースに追加されます。ただし exe が付くまでの数分間はダウンロードボタンがつながらないので、上のどちらかの方法をおすすめします。
