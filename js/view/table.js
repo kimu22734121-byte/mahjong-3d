@@ -13,12 +13,17 @@ const BLUE_T = TT - WHITE_T;
 const GAP = 0.025;
 
 const TABLE_HALF = 12.6;
-const RIVER_Z = 3.75;
-const HAND_Z = 9.3;
+const RIVER_Z = 3.6;
+const HAND_Z = 9.75;
 const MY_HAND_Z = 10.2;
 const MY_SCALE = 1.32;
 const MY_TILT = THREE.MathUtils.degToRad(50);
 const MELD_RIGHT = 11.6;
+// 山：各家の前に17幢×2段。牌は少し小さめ（WS 倍）にして、河と手牌のあいだに置く
+const WALL_Z = 8.3;
+const WS = 0.8;
+// 山を取る向き（上から見て時計回り）に並べた各家の山：自分 → 上家 → 対面 → 下家
+const WALL_SEATS = [0, 3, 2, 1];
 const MY_MELD_RIGHT = 12.4;
 
 const Y = new THREE.Vector3(0, 1, 0);
@@ -29,6 +34,7 @@ const Q_SIDE = new THREE.Quaternion().setFromAxisAngle(Y, Math.PI / 2).multiply(
 const Q_STAND = new THREE.Quaternion();
 const Q_MY = qFrom(-MY_TILT, 0, 0);
 const Q_SEAT = [0, 1, 2, 3].map((s) => new THREE.Quaternion().setFromAxisAngle(Y, (s * Math.PI) / 2));
+const Q_SEAT_INV = Q_SEAT.map((q) => q.clone().invert());
 
 function chamferBoxGeometry(w, h, d, c, corner = c * 0.9) {
   const x = w / 2 - c, y = h / 2 - c, k = corner;
@@ -71,8 +77,8 @@ export class Table3D {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#0b1210');
     this.camera = new THREE.PerspectiveCamera(36, 16 / 9, 1, 200);
-    this.camTarget = new THREE.Vector3(0, 0, 1.75);
-    this.camBase = new THREE.Vector3(0, 23.2, 19.6);
+    this.camTarget = new THREE.Vector3(0, 0, 1.45);
+    this.camBase = new THREE.Vector3(0, 24.2, 20.2);
 
     this.tiles = new Map();
     this.anims = new Set();
@@ -371,7 +377,9 @@ export class Table3D {
       }
       // 手牌
       const drawn = p.drawn && p.hand.includes(p.drawn) ? p.drawn : null;
-      const hand = p.hand.filter((t) => t !== drawn);
+      // 配牌の途中は、まだ配られていない牌を山に残す
+      const dealing = this.dealStage != null && game.liveOrder;
+      const hand = p.hand.filter((t) => t !== drawn && (!dealing || this.dealStageOf(game, t.id) < this.dealStage));
       if (s === 0) {
         const sc = this.myScale || MY_SCALE;
         const step = (TW + GAP) * sc;
@@ -399,8 +407,15 @@ export class Table3D {
         hand.forEach((t, i) => T.set(t.id, this.place(s, x0 + i * step + step / 2, y, HAND_Z, q)));
         if (drawn) T.set(drawn.id, this.place(s, x0 + hand.length * step + 0.35 + step / 2, y, HAND_Z, q));
       }
-      // 河
-      let col = 0, row = 0, cursorX = -3 * (TW + GAP);
+      // 河（riverToMe のときは、相手の捨て牌も自分から読める向きに置く）
+      const toMe = this.riverToMe && s !== 0;
+      const odd = toMe && s % 2 === 1;
+      const qN = toMe ? Q_SEAT_INV[s].clone().multiply(Q_FLAT) : Q_FLAT;
+      const qS = toMe ? (odd ? Q_FLAT : Q_SEAT_INV[s].clone().multiply(Q_SIDE)) : Q_SIDE;
+      const wN = odd ? TH : TW, dN = odd ? TW : TH;
+      const wS = odd ? TW : TH, dS = odd ? TH : TW;
+      const x0 = -3 * (wN + GAP);
+      let col = 0, row = 0, cursorX = x0;
       let sidePending = false;
       for (const d of p.discards) {
         const side = d.riichi || sidePending;
@@ -409,25 +424,64 @@ export class Table3D {
           continue;
         }
         sidePending = false;
-        const w = side ? TH : TW;
-        const zRow = RIVER_Z + row * (TH + GAP) + TH / 2;
-        const cx = cursorX + w / 2;
-        T.set(d.tile.id, side
-          ? this.place(s, cx, TT / 2, zRow + (TH - TW) / 2, Q_SIDE)
-          : this.place(s, cx, TT / 2, zRow, Q_FLAT));
+        const w = side ? wS : wN;
+        const dep = side ? dS : dN;
+        // 行の奥行きは TH。牌は手前側（打った人の側）にそろえる
+        const zRow = RIVER_Z + row * (TH + GAP) + TH / 2 + (TH - dep) / 2;
+        T.set(d.tile.id, this.place(s, cursorX + w / 2, TT / 2, zRow, side ? qS : qN));
         cursorX += w + GAP;
         col++;
-        if (col === 6 && row < 2) { col = 0; row++; cursorX = -3 * (TW + GAP); }
+        if (col === 6 && row < 2) { col = 0; row++; cursorX = x0; }
       }
     }
-    // ドラ表示牌（卓の左奥の端）
-    for (let i = 0; i < 5; i++) {
-      const t = game.dead[4 + i * 2];
-      const revealed = i < game.doraCount;
-      const pos = new THREE.Vector3(-11.9 + i * (TW + GAP) + TW / 2, TT / 2, -11.45);
-      T.set(t.id, { pos, quat: (revealed ? Q_FLAT : Q_DOWN).clone(), scale: 1 });
+    // 山と王牌。配られた・ツモられた牌は手牌などに入っているので、残っている牌だけが山に並ぶ
+    if (game.liveOrder && game.dice) {
+      const W = this.wallInfo(game);
+      const put = (t, r, top, faceUp) => {
+        if (T.has(t.id)) return;
+        const w = this.wallSlot(r, top);
+        T.set(t.id, this.place(w.seat, w.x, w.y, WALL_Z, faceUp ? Q_FLAT : Q_DOWN, WS));
+      };
+      // ツモ山：割れ目から時計回りに、上の段 → 下の段の順で取る
+      game.liveOrder.forEach((t, L) => put(t, W.b + Math.floor(L / 2), L % 2 === 0, false));
+      // 王牌：割れ目の反対側の7幢。端の2幢が嶺上牌、3幢目の上がドラ表示牌（カンのたびに隣をめくる）、下が裏ドラ
+      game.dead.forEach((t, d) => {
+        if (d < 4) {
+          if (d >= game.rinshanIdx) put(t, W.b - 1 - Math.floor(d / 2), d % 2 === 0, false);
+        } else {
+          const i = Math.floor((d - 4) / 2);
+          const top = d % 2 === 0;
+          put(t, W.b - 3 - i, top, top && i < game.doraCount);
+        }
+      });
     }
     return T;
+  }
+
+  // 山の割れ目（サイコロの目の合計で、親から数えた家の山を右端から数える）
+  wallInfo(game) {
+    if (this.wallCache && this.wallCache.live === game.liveOrder) return this.wallCache;
+    const sum = game.dice[0] + game.dice[1];
+    const owner = (game.dealer + sum - 1) % 4;
+    const b = WALL_SEATS.indexOf(owner) * 17 + sum;
+    const liveIdx = new Map(game.liveOrder.map((t, i) => [t.id, i]));
+    this.wallCache = { live: game.liveOrder, b, liveIdx };
+    return this.wallCache;
+  }
+
+  // 山を一周 68幢に番号を付けたときの r 番目の幢の位置（各家から見て右端が 0）
+  wallSlot(r, top) {
+    const rr = ((r % 68) + 68) % 68;
+    const seat = WALL_SEATS[Math.floor(rr / 17)];
+    const k = 16 - (rr % 17);
+    return { seat, x: (k - 8) * (TW + GAP) * WS, y: (top ? 1.5 : 0.5) * TT * WS };
+  }
+
+  // 配牌で何回目に配られる牌か（0〜3。4枚ずつ3回と1枚ずつ1回）
+  dealStageOf(game, id) {
+    const L = this.wallInfo(game).liveIdx.get(id);
+    if (L == null || L >= 52) return 0;
+    return L < 48 ? Math.floor(L / 16) : 3;
   }
 
   meldItems(m) {
@@ -475,7 +529,16 @@ export class Table3D {
       const same = prev && prev.pos.distanceToSquared(to.pos) < 1e-6 && Math.abs(prev.quat.dot(to.quat)) > 0.99999 && prev.scale === to.scale;
       if (same && !entry.anim) continue;
       if (same && entry.anim) continue;
-      if (special.discard === id) {
+      if (special.draw === id) {
+        // 山から持ち上げて手元へ
+        promises.push(this.animate(entry, to, { kind: 'arc', dur: 0.42, lift: 1.1, land: 'draw' }));
+      } else if (special.deal) {
+        const L = this.wallInfo(game).liveIdx.get(id) ?? 0;
+        const block = L < 48 ? Math.floor(L / 4) % 4 : L - 48;
+        promises.push(this.animate(entry, to, {
+          kind: 'arc', dur: 0.34, lift: 0.7, delay: block * 0.1 + (L % 4) * 0.015, land: L % 4 === 0 ? 'draw' : null,
+        }));
+      } else if (special.discard === id) {
         promises.push(this.animate(entry, to, { kind: 'arc', dur: 0.5, lift: 1.6, land: 'discard' }));
       } else if (special.call && special.call.includes(id)) {
         promises.push(this.animate(entry, to, { kind: 'arc', dur: 0.45, lift: 1.0, land: special.call[0] === id ? 'call' : null }));

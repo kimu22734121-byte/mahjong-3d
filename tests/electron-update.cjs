@@ -13,16 +13,24 @@ fs.mkdirSync(outDir, { recursive: true });
 
 (async () => {
   const app = await electron.launch({ executablePath: exe, timeout: 60000 });
+  // アプリ側の [update] ログもそのまま表示する
+  app.process().stdout.on('data', (d) => process.stdout.write(d));
+  app.process().stderr.on('data', (d) => process.stderr.write(d));
   const version = await app.evaluate(({ app: a }) => a.getVersion());
   console.log(`起動したバージョン：${version}／期待する新しいバージョン：${expected}`);
   const page = await app.firstWindow();
   await page.waitForSelector('#btn-start', { state: 'visible', timeout: 30000 });
 
   // 起動して数秒後に GitHub を確認する
-  const state = await page.waitForFunction(async () => {
-    const st = await window.desktop.getUpdateState();
-    return ['available', 'latest'].includes(st.status) ? st : null;
-  }, null, { timeout: 60000, polling: 1000 }).then((h) => h.jsonValue());
+  let state = null;
+  let last = null;
+  for (let i = 0; i < 60; i++) {
+    const st = await page.evaluate(() => window.desktop.getUpdateState());
+    last = st;
+    if (st && ['available', 'latest'].includes(st.status)) { state = st; break; }
+    await page.waitForTimeout(1000);
+  }
+  if (!state) throw new Error(`60秒たっても更新確認が終わりません（最後の状態：${JSON.stringify(last)}）`);
   console.log(`更新確認の結果：${JSON.stringify(state)}`);
   if (state.status !== 'available' || state.version !== expected) throw new Error('新しいバージョンが見つかりません');
   await page.waitForSelector('#update-bar:not(.hidden)');

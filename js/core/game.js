@@ -127,6 +127,10 @@ export class Game {
     const tiles = shuffle(this.tiles.slice(), this.rng);
     this.dead = tiles.slice(0, 14);
     this.wall = tiles.slice(14);
+    // 画面で山を並べるための情報：配る前の山の順番と、山を割る位置を決めるサイコロ
+    // （サイコロは牌の並びから決めるので、乱数の進み方は変わらない）
+    this.liveOrder = this.wall.slice();
+    this.dice = [tiles[0].id % 6 + 1, (tiles[1].id * 7 + tiles[2].id) % 6 + 1];
     this.doraCount = 1;
     this.pendingDora = 0;
     this.rinshanIdx = 0;
