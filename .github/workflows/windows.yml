@@ -1,14 +1,14 @@
-# Windows版（インストーラー exe）のビルド
-# - PR と main への push：ビルドして、インストール・起動・セーブ機能を確認（exe は Artifacts に置く）
-# - リリースを公開したとき：同じ確認をしてから、そのリリースに Mahjong3D-Setup.exe を添付する
+# Windows版（インストーラー exe）のビルドと配布
+# - PR と main への push：ビルドして、インストール・起動・セーブ・更新のお知らせを確認（exe は Artifacts に置く）
+# - v1.2.3 のようなタグを push したとき：同じ確認をしてから GitHub のリリースを作り、
+#   Mahjong3D-Setup.exe と自動更新用の latest.yml・blockmap を置く
 name: Windows版のビルド
 
 on:
   pull_request:
   push:
     branches: [main]
-  release:
-    types: [published]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -32,12 +32,13 @@ jobs:
       - name: ロジックのテスト
         run: npm test
 
-      - name: リリース番号をバージョンに反映
-        if: github.event_name == 'release'
+      - name: タグと package.json のバージョンが同じか確認
+        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
-          $v = '${{ github.event.release.tag_name }}'.TrimStart('v')
-          npm version $v --no-git-tag-version --allow-same-version
+          $tag = '${{ github.ref_name }}'
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($tag -ne "v$ver") { throw "タグ $tag と package.json のバージョン $ver が違います。npm version で上げてからタグを push してください" }
 
       - name: インストーラーのビルド
         run: npx electron-builder --win nsis --x64 --publish never
@@ -71,8 +72,19 @@ jobs:
           name: Mahjong3D-Setup
           path: dist/Mahjong3D-Setup.exe
 
-      - name: リリースに添付
-        if: github.event_name == 'release'
+      - name: GitHub のリリースに置く
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/Mahjong3D-Setup.exe --clobber --repo "${{ github.repository }}"
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $files = @('dist/Mahjong3D-Setup.exe', 'dist/Mahjong3D-Setup.exe.blockmap', 'dist/latest.yml')
+          foreach ($f in $files) { if (-not (Test-Path $f)) { throw "$f がありません" } }
+          gh release view $tag --repo '${{ github.repository }}' *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber --repo '${{ github.repository }}'
+          } else {
+            gh release create $tag @files --repo '${{ github.repository }}' --title "麻雀 3D $tag" --generate-notes --latest
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'リリースに置けませんでした' }

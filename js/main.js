@@ -9,6 +9,7 @@ import { Sound } from './view/audio.js';
 import { Music } from './view/music.js';
 import * as Save from './save.js';
 import { HumanController } from './view/human.js';
+import { setupUpdateBar } from './view/update.js';
 
 const $ = (sel) => document.querySelector(sel);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -50,6 +51,8 @@ async function init() {
   window.addEventListener('keydown', unlock, true);
   // Windows版は自動再生が許可されているので、起動直後から鳴らす
   if (isDesktop) unlock();
+  // Windows版：新しいバージョンのお知らせ
+  if (isDesktop) setupUpdateBar(window.desktop);
   document.addEventListener('visibilitychange', () => {
     if (!sound.ctx) return;
     if (document.hidden) sound.ctx.suspend(); else sound.ctx.resume();

@@ -61,6 +61,17 @@
       ],
       "language": "1041",
       "artifactName": "Mahjong3D-Setup.exe"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "kimu22734121-byte",
+        "repo": "mahjong-3d",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

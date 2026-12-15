@@ -5,6 +5,7 @@ const {
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
+const { setupUpdater } = require('./updater.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const MAX_SAVE_BYTES = 1_000_000;
@@ -109,7 +110,9 @@ if (!app.requestSingleInstanceLock()) {
       return net.fetch(pathToFileURL(file).toString());
     });
     registerIpc();
+    const updater = setupUpdater(() => win);
     createWindow();
+    win.webContents.once('did-finish-load', () => updater.start());
   });
 
   app.on('window-all-closed', () => app.quit());

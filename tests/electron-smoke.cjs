@@ -2,7 +2,8 @@
 //   node tests/electron-smoke.cjs <アプリの実行ファイル> [アプリのフォルダ]
 // 開発中は: node tests/electron-smoke.cjs node_modules/electron/dist/electron .
 // 確認すること：Web版と同じ画面が出る／ダウンロードボタンが出ない／外部へ通信しない（オフラインで動く）／
-// 対局が始まる／セーブデータの書き出し・読み込み・不正ファイルの拒否・つづきから
+// 対局が始まる／セーブデータの書き出し・読み込み・不正ファイルの拒否・つづきから／
+// 新しいバージョンのお知らせ → ダウンロード → 再起動して更新（MAHJONG3D_FAKE_UPDATE で通信なしに再現）
 const { _electron: electron } = require('playwright-core');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -23,6 +24,8 @@ function check(cond, msg) {
   if (appDir) args.push(appDir);
   if (process.platform === 'linux') args.push('--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader');
   const app = await electron.launch({ executablePath: exe, args, timeout: 60000 });
+  const version = await app.evaluate(({ app: a }) => a.getVersion());
+  console.log(`バージョン ${version}`);
   const page = await app.firstWindow();
   const external = [];
   const errors = [];
@@ -91,7 +94,29 @@ function check(cond, msg) {
 
   check(external.length === 0, `外部への通信なし${external.length ? `: ${external.join(', ')}` : ''}`);
   check(errors.length === 0, `画面のエラーなし${errors.length ? `: ${errors.join(' / ')}` : ''}`);
+  const realUpdate = await page.evaluate(() => window.desktop.getUpdateState());
+  console.log(`起動時の更新確認：${realUpdate.status}${realUpdate.version ? ` (${realUpdate.version})` : ''}`);
   await app.close();
+
+  // 新しいバージョンがあるときの流れ（実際のダウンロード・インストールはしない）
+  const app2 = await electron.launch({
+    executablePath: exe, args, timeout: 60000, env: { ...process.env, MAHJONG3D_FAKE_UPDATE: '9.9.9' },
+  });
+  const page2 = await app2.firstWindow();
+  page2.on('pageerror', (e) => errors.push(e.message));
+  await page2.waitForSelector('#update-bar:not(.hidden)', { timeout: 30000 });
+  const t1 = await page2.textContent('#update-bar .update-title');
+  check(t1.includes('新しいバージョン') && t1.includes('9.9.9'), `お知らせを表示（${t1}）`);
+  check((await page2.textContent('#btn-update')) === '更新する', '「更新する」ボタン');
+  await page2.screenshot({ path: path.join(outDir, 'update.png') });
+  await page2.click('#btn-update');
+  await page2.waitForFunction(() => document.querySelector('#update-bar').dataset.status === 'downloaded', null, { timeout: 15000 });
+  check((await page2.textContent('#btn-update')) === '再起動して更新', 'ダウンロード後に「再起動して更新」');
+  await page2.click('#btn-update');
+  await page2.waitForFunction(() => document.querySelector('#update-bar').dataset.status === 'installing', null, { timeout: 5000 });
+  check(true, '更新を開始');
+  check(errors.length === 0, `画面のエラーなし${errors.length ? `: ${errors.join(' / ')}` : ''}`);
+  await app2.close();
   console.log('すべて OK');
 })().catch((e) => {
   console.error(e);

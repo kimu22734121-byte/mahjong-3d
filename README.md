@@ -31,6 +31,17 @@ Windows版は Web版と同じファイル（`index.html`・`css/`・`js/`・`ven
 - タイトル画面の「Windows版をダウンロード」ボタンは表示されません。
 - セーブデータの書き出し・読み込みで、Windows の「名前を付けて保存」「開く」ダイアログが使えます（最初はドキュメントフォルダーが開きます）。
 - 起動してすぐ BGM が鳴ります（ブラウザのような「最初のクリックまで鳴らない」制限がありません）。
+- 起動時に新しいバージョンがあるか確認します（下の「Windows版の更新」）。
+
+### Windows版の更新
+
+Windows版は起動して数秒後に、GitHub のリリースに新しいバージョンがあるかを確認します。
+
+1. 新しいバージョンがあると、画面の上に「新しいバージョン（v1.2.0）があります」と出ます。
+2. 「更新する」を押すとダウンロードが始まります（進み具合が表示されます。そのまま遊んでいてかまいません）。「あとで」で閉じると、次に起動したときにまた知らせます。
+3. ダウンロードが終わったら「再起動して更新」を押します。アプリが閉じて新しいバージョンがインストールされ、自動で起動し直します。対局中だった場合は、その局の始めから「つづきから」で再開できます。
+
+ネットにつながっていないときや、確認に失敗したとき（15秒で打ち切り）は、何も出さずにそのまま遊べます。更新の確認で送るのは GitHub への問い合わせだけで、ゲームの画面からは外部へ通信しません。
 
 ### 手元で起動
 
@@ -144,10 +155,12 @@ js/view/ui.js         ボタン、大きな文字、結果画面
 js/view/human.js      自分の操作
 js/view/audio.js      効果音
 js/view/music.js      BGM（3曲の合成と切り替え）
+js/view/update.js     Windows版の「新しいバージョンがあります」のお知らせ
 js/save.js            セーブデータ（自動セーブ、通算成績、ファイルの書き出し・読み込み）
 vendor/               three.js r187（MIT ライセンス）
 fonts/                Noto Sans JP / Noto Serif JP のサブセット（woff2、SIL OFL）
 electron/main.cjs     Windows版のメインプロセス（ウィンドウ、app:// でのファイル配信、保存ダイアログ）
+electron/updater.cjs  Windows版の更新確認（GitHub のリリースを見て、ダウンロード・インストール）
 electron/preload.cjs  Windows版でページに window.desktop を渡す
 build/icon.png        Windows版のアイコン（緑のフェルトと木のフチの上に「麻雀 3D」と書いた牌）
 tools/build-fonts.py  フォントのサブセットを作り直すスクリプト
@@ -169,7 +182,9 @@ npm test
 - `tests/score.test.js`：向聴数・待ち・役・符・点数の計算
 - `tests/simulate.test.js`：CPU 4人で半荘を30回回して、点数の合計や手牌の枚数が崩れないことを確認。達人3人と入門1人で打ち、達人の平均点のほうが高いことも確認
 
-- `tests/electron-smoke.cjs`：Windows版（Electron）を実際に起動して、表示・ダウンロードボタンが出ないこと・フォント・自動セーブ・つづきから・書き出し／読み込み・外部通信がないことを確認（`node tests/electron-smoke.cjs <exe のパス>`。GitHub Actions ではインストール後の exe で実行）
+- `tests/electron-smoke.cjs`：Windows版（Electron）を実際に起動して、表示・ダウンロードボタンが出ないこと・フォント・自動セーブ・つづきから・書き出し／読み込み・外部通信がないこと・更新のお知らせ → ダウンロード → 再起動して更新の流れを確認（`node tests/electron-smoke.cjs <exe のパス>`。GitHub Actions ではインストール後の exe で実行）
+
+Windows版の更新のお知らせは、`MAHJONG3D_FAKE_UPDATE=1.2.0 npm run desktop` のように起動すると、通信せずに見た目と流れだけ確かめられます（開発中の `npm run desktop` では本物の更新確認はしません）。
 
 開発用の URL パラメータ：`?seed=123`（牌山を固定）、`?fast=1`（CPU の待ち時間を短縮）、`?auto=1`（自分の席も CPU が打つ）
 
@@ -194,5 +209,50 @@ npm run dist:win    # dist/Mahjong3D-Setup.exe を作成（Windows 上で実行�
 
 インストーラーは electron-builder の NSIS 形式です。Linux で作るには wine が必要なため、通常は GitHub Actions（`.github/workflows/windows.yml`、Windows 上で実行）で作ります。
 
-- プルリクエストと `main` への push：テスト → exe の作成 → サイレントインストール → インストールした exe でスモークテスト。exe はワークフローの成果物（Artifacts）からダウンロードできます。
-- **リリースの公開**（例：タグ `v1.1.0`）：同じ手順のあと、exe をそのリリースに `Mahjong3D-Setup.exe` として添付します。Web版のダウンロードボタンは「最新リリースの `Mahjong3D-Setup.exe`」を指しているので、新しいリリースを公開すれば自動で最新版に切り替わります。
+- **プルリクエストと `main` への push**：テスト → exe の作成 → サイレントインストール → インストールした exe でスモークテスト（更新のお知らせの流れも確認）。exe はワークフローの成果物（Artifacts）からダウンロードできます。
+- **`v` で始まるタグの push**（例：`v1.2.0`）：同じ手順のあと、GitHub のリリース「麻雀 3D v1.2.0」を作り、次の3つを置きます。
+  - `Mahjong3D-Setup.exe`：インストーラー（Web版のダウンロードボタンのリンク先）
+  - `latest.yml`：Windows版の更新確認が読むバージョン情報
+  - `Mahjong3D-Setup.exe.blockmap`：更新のダウンロードを小さくするための情報
+
+  タグと `package.json` のバージョンが違うときは、ビルドを止めてリリースを作りません。
+
+Web版の「Windows版をダウンロード」ボタンは `https://github.com/kimu22734121-byte/mahjong-3d/releases/latest/download/Mahjong3D-Setup.exe` を指しています。これは GitHub が「最新のリリースにある `Mahjong3D-Setup.exe`」に転送してくれる URL で、ファイル名にバージョンを入れていないので、バージョンを上げてもリンクを直す必要はありません。
+
+## バージョンの上げ方とリリースの手順
+
+バージョン番号は `package.json` の `version` です（例：`1.2.0`）。Windows版の更新確認はこの番号で新旧を比べるので、リリースのたびに必ず上げてください。
+
+| 変更の内容 | 上げ方 | 例 |
+| --- | --- | --- |
+| 不具合の修正だけ | `npm version patch` | 1.1.0 → 1.1.1 |
+| 機能の追加・見た目の変更 | `npm version minor` | 1.1.0 → 1.2.0 |
+| 大きな作り直し・セーブデータの互換がなくなる変更 | `npm version major` | 1.1.0 → 2.0.0 |
+
+### 手順
+
+1. リリースしたい変更を `main` にマージしておきます（README の更新も忘れずに）。
+2. 手元で `main` を最新にして、バージョンを上げます。
+
+   ```bash
+   git switch main
+   git pull
+   npm version minor        # package.json と package-lock.json を書き換えて、コミットとタグ v1.2.0 を作る
+   git push origin main --follow-tags
+   ```
+
+   `main` に直接 push できない設定にしている場合は、ブランチで `npm version minor --no-git-tag-version` を実行してプルリクエストでマージし、そのあと `main` でタグだけ打ちます。
+
+   ```bash
+   git switch main && git pull
+   git tag v1.2.0           # package.json の version と同じ番号に v を付ける
+   git push origin v1.2.0
+   ```
+
+3. GitHub の「Actions」タブで「Windows版のビルド」が動き出します（5分ほど）。緑のチェックになれば完了です。
+4. 「Releases」に「麻雀 3D v1.2.0」ができて、`Mahjong3D-Setup.exe` などが置かれていることを確認します。リリースノートは前のリリースからのプルリクエストの一覧で自動作成されます（あとから編集できます）。
+5. これで次のことが自動で行われます。
+   - Web版の「Windows版をダウンロード」ボタンから新しい exe が落とせる
+   - インストール済みの Windows版を起動すると「新しいバージョンがあります」と出る
+
+ビルドが失敗したときは、Actions のログを見て直し、タグを打ち直します（`git tag -d v1.2.0 && git push origin :refs/tags/v1.2.0` で消してから、もう一度タグを打って push）。リリースができる前に失敗した場合は、リリースは作られていません。
