@@ -7,6 +7,7 @@ import { buildFaceCanvases, loadTileFont } from './view/textures.js';
 import { UI } from './view/ui.js';
 import { Sound } from './view/audio.js';
 import { Music } from './view/music.js';
+import * as Save from './save.js';
 import { HumanController } from './view/human.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -27,6 +28,10 @@ const saveSettings = () => localStorage.setItem('mahjong3d-settings', JSON.strin
 const params = new URLSearchParams(location.search);
 
 let table, ui, sound, music, faces, faceUrls;
+let saveData = Save.loadLocal();
+// Windows版（Electron）では preload が window.desktop を用意する
+const isDesktop = !!(window.desktop && window.desktop.isDesktop);
+if (isDesktop) document.documentElement.classList.add('is-desktop');
 let game = null;
 
 async function init() {
@@ -38,14 +43,24 @@ async function init() {
   music = new Music(sound);
   music.setEnabled(settings.bgm);
   // ブラウザは最初の操作まで音を出せないので、最初のタップ/クリックで鳴らし始める
-  const unlock = () => { sound.unlock(); music.resume(); };
+  const unlock = () => {
+    try { sound.unlock(); music.resume(); } catch (e) { console.warn('音声を初期化できませんでした', e); }
+  };
   window.addEventListener('pointerdown', unlock, true);
   window.addEventListener('keydown', unlock, true);
+  // Windows版は自動再生が許可されているので、起動直後から鳴らす
+  if (isDesktop) unlock();
   document.addEventListener('visibilitychange', () => {
     if (!sound.ctx) return;
     if (document.hidden) sound.ctx.suspend(); else sound.ctx.resume();
   });
-  table = new Table3D($('#stage'), faces);
+  try {
+    table = new Table3D($('#stage'), faces);
+  } catch (e) {
+    $('#loading').textContent = 'この環境では 3D 表示（WebGL）が使えないため起動できません。グラフィックスのドライバーを更新するか、別のブラウザ／パソコンでお試しください。';
+    $('#loading').classList.add('error');
+    throw e;
+  }
   ui = new UI(faceUrls, sound);
   table.onLand = (kind) => sound.play(kind === 'draw' ? 'draw' : kind === 'discard' ? 'discard' : 'call');
   setupSettingsUI();
@@ -53,13 +68,13 @@ async function init() {
   setupInput();
   showTitle();
   $('#loading').classList.add('hidden');
-  window.__mj = { get game() { return game; }, table, ui, music, start: startGame };
+  window.__mj = { get game() { return game; }, get save() { return saveData; }, table, ui, music, start: startGame };
 }
 
 // ---------- タイトル ----------
 function setupTitle() {
   const deco = $('.title-tiles');
-  const picks = [['31', '8%', '18%', '-14deg'], ['33', '84%', '12%', '12deg'], ['4r', '4%', '68%', '8deg'], ['27', '88%', '64%', '-10deg'], ['18', '20%', '88%', '18deg'], ['13r', '74%', '90%', '-6deg']];
+  const picks = [['31', '8%', '18%', '-14deg'], ['33', '84%', '12%', '12deg'], ['4r', '4%', '68%', '8deg'], ['27', '88%', '64%', '-10deg'], ['18', '20%', '88%', '18deg'], ['13r', '58%', '90%', '-6deg']];
   for (const [k, x, y, r] of picks) {
     const img = document.createElement('img');
     img.src = faceUrls.get(k);
@@ -68,8 +83,89 @@ function setupTitle() {
     img.style.animationDelay = `${Math.random() * -6}s`;
     deco.appendChild(img);
   }
-  $('#btn-start').addEventListener('click', () => { sound.unlock(); sound.play('button'); startGame(); });
+  $('#btn-start').addEventListener('click', () => { sound.unlock(); sound.play('button'); startGame(null); });
+  $('#btn-continue').addEventListener('click', () => {
+    sound.unlock(); sound.play('button');
+    if (saveData.game) startGame(saveData.game);
+  });
   $('#btn-settings').addEventListener('click', () => { sound.unlock(); sound.play('button'); openSettings(); });
+  $('#btn-savedata').addEventListener('click', () => { sound.unlock(); sound.play('button'); openSaveData(); });
+  $('#btn-savedata-close').addEventListener('click', () => { sound.play('button'); $('#savedata').classList.add('hidden'); });
+  $('#btn-export').addEventListener('click', async () => {
+    sound.play('button');
+    try {
+      saveData.settings = { ...settings };
+      const ok = await Save.exportFile(saveData);
+      if (ok) ui.toast('セーブデータを書き出しました');
+    } catch (e) {
+      ui.toast(`書き出せませんでした：${e.message}`, 3000);
+    }
+  });
+  $('#btn-import').addEventListener('click', async () => {
+    sound.play('button');
+    try {
+      const data = await Save.importFile();
+      if (!data) return;
+      saveData = data;
+      if (data.settings) applySettings(data.settings);
+      Save.saveLocal(saveData);
+      renderSaveData();
+      updateTitleButtons();
+      titleSummary();
+      ui.toast('セーブデータを読み込みました');
+    } catch (e) {
+      ui.toast(`読み込めませんでした：${e.message}`, 3500);
+    }
+  });
+}
+
+function applySettings(s) {
+  if (s.length === 'tonpu' || s.length === 'hanchan') settings.length = s.length;
+  if (typeof s.aka === 'boolean') settings.aka = s.aka;
+  if (typeof s.sound === 'boolean') settings.sound = s.sound;
+  if (typeof s.bgm === 'boolean') settings.bgm = s.bgm;
+  if (Array.isArray(s.levels) && s.levels.length === 3 && s.levels.every((l) => Number.isInteger(l) && l >= 0 && l <= 4)) settings.levels = s.levels.slice();
+  saveSettings();
+  sound.setVolume(settings.sound ? 0.8 : 0);
+  music.setEnabled(settings.bgm);
+  refreshSettingsUI();
+}
+
+function updateTitleButtons() {
+  $('#btn-continue').classList.toggle('hidden', !saveData.game);
+  $('#btn-start').textContent = saveData.game ? 'はじめから' : 'スタート';
+}
+
+function roundName(g) {
+  return `${WIND_NAMES[g.roundWind]}${['一', '二', '三', '四'][g.kyoku]}局${g.honba ? ` ${g.honba}本場` : ''}`;
+}
+
+function renderSaveData() {
+  const st = saveData.stats;
+  const box = $('#savedata .save-body');
+  const g = saveData.game;
+  const avg = st.games ? (st.ranks.reduce((a, n, i) => a + n * (i + 1), 0) / st.games).toFixed(2) : '-';
+  const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+  const gameHtml = g
+    ? `<dl>${row('対局', `${g.settings.length === 'tonpu' ? '東風戦' : '半荘戦'}・赤${g.settings.aka ? 'あり' : 'なし'}`)}
+        ${row('再開する局', roundName(g))}
+        ${g.scores.map((v, i) => row(i === 0 ? 'あなた' : `CPU${i}（${LEVEL_NAMES[g.settings.levels[i - 1]]}）`, `${v}点`)).join('')}</dl>`
+    : '<div class="empty">中断中の対局はありません</div>';
+  box.innerHTML = `
+    <div class="save-box"><h3>通算成績</h3><dl>
+      ${row('対局数', `${st.games}回`)}
+      ${row('1位 / 2位 / 3位 / 4位', st.ranks.join(' / '))}
+      ${row('平均順位', avg)}
+      ${row('最高得点', st.best == null ? '-' : `${st.best}点`)}
+      ${row('和了 / 放銃（局数）', `${st.wins} / ${st.dealIns}（${st.rounds}局）`)}
+      ${row('リーチ', `${st.riichi}回`)}
+    </dl></div>
+    <div class="save-box"><h3>中断中の対局</h3>${gameHtml}</div>`;
+}
+
+function openSaveData() {
+  renderSaveData();
+  $('#savedata').classList.remove('hidden');
 }
 
 function titleSummary() {
@@ -81,6 +177,7 @@ function showTitle() {
   $('#hud').classList.add('hidden');
   $('#title').classList.remove('hidden', 'fade');
   titleSummary();
+  updateTitleButtons();
   // 背景で卓をゆっくり回す
   const demo = new Game({ ...settings, seed: 7 }, [], {});
   demo.setupRound();
@@ -102,6 +199,7 @@ function showTitle() {
 }
 
 // ---------- 設定画面 ----------
+let refreshSettingsUI = () => {};
 function setupSettingsUI() {
   document.querySelectorAll('.cpu-row .level').forEach((el) => {
     LEVEL_NAMES.forEach((n, i) => {
@@ -111,7 +209,7 @@ function setupSettingsUI() {
       el.appendChild(b);
     });
   });
-  const refresh = () => {
+  const refresh = refreshSettingsUI = () => {
     document.querySelectorAll('.seg[data-key]').forEach((seg) => {
       const v = String(settings[seg.dataset.key]);
       seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.value === v));
@@ -148,6 +246,7 @@ function setupSettingsUI() {
   });
   $('#menu-btn').addEventListener('click', () => { sound.play('button'); refresh(); $('#menu').classList.remove('hidden'); });
   $('#btn-menu-close').addEventListener('click', () => { sound.play('button'); $('#menu').classList.add('hidden'); });
+  // 進み具合は局の始めに自動保存されているので、読み込み直せばタイトルに戻れる
   $('#btn-quit').addEventListener('click', () => { location.reload(); });
   refresh();
 }
@@ -274,6 +373,10 @@ const hooks = {
   },
   async roundStart(g) {
     turnSeat = g.dealer;
+    // 局の始めの状態を自動保存（中断しても「つづきから」で再開できる）
+    saveData.game = { ...g.snapshot() };
+    saveData.settings = { ...settings };
+    Save.saveLocal(saveData);
     table.openSeats = null;
     music.duck(false);
     music.play('game');
@@ -307,6 +410,7 @@ const hooks = {
     sound.play(a.sound);
     if (a.shake) table.shake(a.shake);
     if (kind === 'riichi') music.play('riichi');
+    if (kind === 'riichi' && seat === 0) { saveData.stats.riichi++; Save.saveLocal(saveData); }
     await sleep(a.wait);
   },
   async roundEnd(g, info) {
@@ -316,6 +420,11 @@ const hooks = {
     if (info.winners) for (const w of info.winners) open.add(w.seat);
     if (info.tenpai) info.tenpai.forEach((t, s) => t && open.add(s));
     table.openSeats = open;
+    const st = saveData.stats;
+    st.rounds++;
+    if (info.winners && info.winners.some((w) => w.seat === 0)) st.wins++;
+    if (info.type === 'ron' && info.from === 0) st.dealIns++;
+    Save.saveLocal(saveData);
     await table.layout(g);
     await sleep(900);
     refresh();
@@ -323,12 +432,20 @@ const hooks = {
     await ui.showResult(g, info);
   },
   async gameEnd(g, ranking) {
+    const st = saveData.stats;
+    const myScore = g.players[0].score;
+    st.games++;
+    st.ranks[ranking.indexOf(0)]++;
+    st.totalScore += myScore;
+    st.best = st.best == null ? myScore : Math.max(st.best, myScore);
+    saveData.game = null;
+    Save.saveLocal(saveData);
     refresh();
     await ui.showFinal(g, ranking);
   },
 };
 
-async function startGame() {
+async function startGame(resume) {
   $('#title').classList.add('fade');
   setTimeout(() => $('#title').classList.add('hidden'), 600);
   $('#hud').classList.remove('hidden');
@@ -336,9 +453,11 @@ async function startGame() {
   const delay = params.get('fast') ? 0.15 : 1;
   const seed = params.get('seed') ? +params.get('seed') : undefined;
   human = new HumanController(ui, table, sound);
-  const ctrls = [human, ...settings.levels.map((lv) => new CpuController(lv, { delay }))];
+  // 再開時は中断した対局のルールと CPU の強さを使う
+  const rule = resume ? resume.settings : { aka: settings.aka, length: settings.length, levels: settings.levels.slice() };
+  const ctrls = [human, ...rule.levels.map((lv) => new CpuController(lv, { delay }))];
   if (params.get('auto')) ctrls[0] = new CpuController(3, { delay });
-  game = new Game({ aka: settings.aka, length: settings.length, levels: settings.levels, seed }, ctrls, hooks);
+  game = new Game({ ...rule, seed, resume }, ctrls, hooks);
   table.setTiles(game.tiles);
   try {
     await game.run();

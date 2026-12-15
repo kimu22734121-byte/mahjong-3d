@@ -1,0 +1,5 @@
+/* tools/build-fonts.py で生成（手で編集しない） */
+@font-face { font-family: 'Noto Sans JP'; font-style: normal; font-weight: 500; font-display: block; src: url('noto-sans-jp-500.woff2') format('woff2'); }
+@font-face { font-family: 'Noto Sans JP'; font-style: normal; font-weight: 700; font-display: block; src: url('noto-sans-jp-700.woff2') format('woff2'); }
+@font-face { font-family: 'Noto Sans JP'; font-style: normal; font-weight: 900; font-display: block; src: url('noto-sans-jp-900.woff2') format('woff2'); }
+@font-face { font-family: 'Noto Serif JP'; font-style: normal; font-weight: 900; font-display: block; src: url('noto-serif-jp-900.woff2') format('woff2'); }

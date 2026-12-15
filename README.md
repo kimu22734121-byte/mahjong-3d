@@ -7,11 +7,30 @@
 
 インストールは不要です。ブラウザで上の URL を開き、「スタート」を押してください。スマートフォンは横向きにして遊びます。
 
+**▶ Windows版（インストーラー）：https://github.com/kimu22734121-byte/mahjong-3d/releases/latest/download/Mahjong3D-Setup.exe**
+
+Web版のタイトル画面右下の「Windows版をダウンロード」ボタンからも入手できます。Windows版はインターネットにつながっていなくても遊べます。
+
 ## 遊び方
 
 ### 公開ページ
 
 GitHub Pages で `main` ブランチをそのまま公開しています。`main` に変更をマージすると、1〜2分で公開ページにも反映されます。
+
+### Windows版
+
+1. 上のリンク（または GitHub の [Releases](https://github.com/kimu22734121-byte/mahjong-3d/releases)）から `Mahjong3D-Setup.exe` をダウンロードします。
+2. ダブルクリックでインストーラーが起動します。インストール先を選んで進めると、デスクトップとスタートメニューに「麻雀 3D」のショートカットができます（管理者権限は不要です）。
+   - 署名していないアプリなので、初回は Windows の「PC を保護しました」という画面が出ることがあります。「詳細情報」→「実行」で起動できます。
+3. ショートカットをダブルクリックすると遊べます。**F11** で全画面表示の切り替えができます。
+4. アンインストールは Windows の「設定 → アプリ」から「Mahjong3D」を選びます。
+
+Windows版は Web版と同じファイル（`index.html`・`css/`・`js/`・`vendor/`・`fonts/`）を Electron で包んだもので、中身のゲームはまったく同じです。違いは次の点だけです。
+
+- 牌・フォント・three.js をすべてアプリの中に持っているので、ネットがなくても動きます（外部への通信はしません）。
+- タイトル画面の「Windows版をダウンロード」ボタンは表示されません。
+- セーブデータの書き出し・読み込みで、Windows の「名前を付けて保存」「開く」ダイアログが使えます（最初はドキュメントフォルダーが開きます）。
+- 起動してすぐ BGM が鳴ります（ブラウザのような「最初のクリックまで鳴らない」制限がありません）。
 
 ### 手元で起動
 
@@ -26,9 +45,9 @@ npm start          # = python3 -m http.server 8080
 
 ### 画面
 
-- **タイトル画面**：「スタート」で対局開始、「設定」でルールと CPU の強さを選びます。
+- **タイトル画面**：「スタート」で対局開始、「設定」でルールと CPU の強さを選びます。「セーブデータ」で通算成績の確認とセーブファイルの書き出し・読み込みができます。中断した対局があると「つづきから」ボタンが出ます（そのときスタートは「はじめから」になります）。Web版では右下に「Windows版をダウンロード」ボタンがあります。
 - **卓**：斜め上から見下ろした卓です。手前が自分の手牌で、中央の台に局数・各家の持ち点・残り牌数・本場・供託、手番の光が表示されます。ドラ表示牌は卓の左奥の端に並びます。
-- **右上の歯車**：BGM・効果音のオン／オフ、タイトルへ戻る。
+- **右上の歯車**：BGM・効果音のオン／オフ、「中断してタイトルへ」（局の始まりの状態で保存されるので、あとで「つづきから」で再開できます）。
 
 ### 操作
 
@@ -53,6 +72,15 @@ npm start          # = python3 -m http.server 8080
 | 効果音 | オン ／ オフ |
 
 設定はブラウザ（localStorage）に保存されます。
+
+## セーブデータ
+
+- **自動セーブ**：各局の開始時に、対局の状態（局・本場・供託・持ち点・ルール・CPU の強さ）を自動で保存します。ブラウザやアプリを閉じても、次に開いたときタイトル画面の「つづきから」でその局の頭から再開できます。対局が終わると中断データは消えます。
+- **通算成績**：対局数、1〜4着の回数、平均順位、最高得点、和了・放銃の回数（と局数）、リーチ回数を記録します。タイトル画面の「セーブデータ」で見られます。
+- **ファイルに書き出す**：設定・通算成績・中断中の対局をまとめて JSON ファイル（`mahjong3d-save-年月日-時分.json`）に保存します。Web版はダウンロード、Windows版は保存ダイアログで場所を選びます。
+- **ファイルから読み込む**：書き出したファイルを選ぶと、今のセーブデータと置き換わります。麻雀3D 以外のファイルや壊れたファイルは読み込まずにメッセージを出します。Web版で書き出したファイルを Windows版で読み込む（またはその逆）こともできます。
+
+保存先は Web版・Windows版ともに localStorage（Windows版はアプリ専用の領域）です。ブラウザのデータを消すと消えるので、大事な成績はファイルに書き出しておいてください。
 
 ### CPU の強さ
 
@@ -116,9 +144,18 @@ js/view/ui.js         ボタン、大きな文字、結果画面
 js/view/human.js      自分の操作
 js/view/audio.js      効果音
 js/view/music.js      BGM（3曲の合成と切り替え）
+js/save.js            セーブデータ（自動セーブ、通算成績、ファイルの書き出し・読み込み）
 vendor/               three.js r187（MIT ライセンス）
+fonts/                Noto Sans JP / Noto Serif JP のサブセット（woff2、SIL OFL）
+electron/main.cjs     Windows版のメインプロセス（ウィンドウ、app:// でのファイル配信、保存ダイアログ）
+electron/preload.cjs  Windows版でページに window.desktop を渡す
+build/icon.png        Windows版のアイコン
+tools/build-fonts.py  フォントのサブセットを作り直すスクリプト
 tests/                自動テスト
+.github/workflows/    Windows版のビルドとテスト（GitHub Actions）
 ```
+
+Web版とWindows版でコードは共通です。`js/main.js` は `window.desktop` があるとき（Windows版）だけ、ダウンロードボタンを隠し、保存ダイアログを使います。
 
 `js/core/` は画面に依存しないので、Node.js だけで動かせます。
 
@@ -131,8 +168,30 @@ npm test
 - `tests/score.test.js`：向聴数・待ち・役・符・点数の計算
 - `tests/simulate.test.js`：CPU 4人で半荘を30回回して、点数の合計や手牌の枚数が崩れないことを確認。達人3人と入門1人で打ち、達人の平均点のほうが高いことも確認
 
+- `tests/electron-smoke.cjs`：Windows版（Electron）を実際に起動して、表示・ダウンロードボタンが出ないこと・フォント・自動セーブ・つづきから・書き出し／読み込み・外部通信がないことを確認（`node tests/electron-smoke.cjs <exe のパス>`。GitHub Actions ではインストール後の exe で実行）
+
 開発用の URL パラメータ：`?seed=123`（牌山を固定）、`?fast=1`（CPU の待ち時間を短縮）、`?auto=1`（自分の席も CPU が打つ）
 
 ## フォント
 
-牌の文字と画面の文字は Google Fonts の Noto Serif JP / Noto Sans JP を読み込みます。オフラインのときは端末の明朝体・ゴシック体で表示されます。
+牌の文字と画面の文字は Noto Serif JP / Noto Sans JP です。ネットなしでも同じ見た目になるよう、ゲームで使う文字だけを抜き出した woff2 を `fonts/` に同梱しています（Google Fonts は使いません）。ライセンスは SIL Open Font License（`fonts/OFL.txt`）です。
+
+画面に新しい漢字を追加したときは、フォントを作り直してください（Noto CJK の `SubsetOTF/JP` の OTF が必要です）。
+
+```bash
+pip install fonttools brotli
+python3 tools/build-fonts.py <OTF を置いたフォルダー>
+```
+
+## Windows版の開発とビルド
+
+```bash
+npm install
+npm run desktop     # Electron で起動（Windows・Mac・Linux どれでも可）
+npm run dist:win    # dist/Mahjong3D-Setup.exe を作成（Windows 上で実行）
+```
+
+インストーラーは electron-builder の NSIS 形式です。Linux で作るには wine が必要なため、通常は GitHub Actions（`.github/workflows/windows.yml`、Windows 上で実行）で作ります。
+
+- プルリクエストと `main` への push：テスト → exe の作成 → サイレントインストール → インストールした exe でスモークテスト。exe はワークフローの成果物（Artifacts）からダウンロードできます。
+- **リリースの公開**（例：タグ `v1.1.0`）：同じ手順のあと、exe をそのリリースに `Mahjong3D-Setup.exe` として添付します。Web版のダウンロードボタンは「最新リリースの `Mahjong3D-Setup.exe`」を指しているので、新しいリリースを公開すれば自動で最新版に切り替わります。

@@ -1,0 +1,78 @@
+# Windows版（インストーラー exe）のビルド
+# - PR と main への push：ビルドして、インストール・起動・セーブ機能を確認（exe は Artifacts に置く）
+# - リリースを公開したとき：同じ確認をしてから、そのリリースに Mahjong3D-Setup.exe を添付する
+name: Windows版のビルド
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 依存パッケージのインストール
+        run: npm ci
+
+      - name: ロジックのテスト
+        run: npm test
+
+      - name: リリース番号をバージョンに反映
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: |
+          $v = '${{ github.event.release.tag_name }}'.TrimStart('v')
+          npm version $v --no-git-tag-version --allow-same-version
+
+      - name: インストーラーのビルド
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: インストールして起動を確認
+        shell: pwsh
+        env:
+          SMOKE_OUT: ${{ runner.temp }}\smoke
+        run: |
+          Start-Process -FilePath dist\Mahjong3D-Setup.exe -ArgumentList '/S' -Wait
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Mahjong3D\Mahjong3D.exe'
+          if (-not (Test-Path $exe)) {
+            Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Depth 1 | Select-Object FullName
+            throw "インストール先に Mahjong3D.exe がありません"
+          }
+          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) '麻雀 3D.lnk'
+          if (-not (Test-Path $lnk)) { throw "デスクトップのショートカットがありません" }
+          node tests/electron-smoke.cjs "$exe"
+
+      - name: 確認時の画面を保存
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-screenshots
+          path: ${{ runner.temp }}\smoke\*.png
+          if-no-files-found: ignore
+
+      - name: インストーラーを保存
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mahjong3D-Setup
+          path: dist/Mahjong3D-Setup.exe
+
+      - name: リリースに添付
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/Mahjong3D-Setup.exe --clobber --repo "${{ github.repository }}"
