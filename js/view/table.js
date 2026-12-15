@@ -1,6 +1,6 @@
 // 3D の卓・牌・カメラ・アニメーション
 import * as THREE from 'three';
-import { feltCanvas, woodCanvas, FACE_BG } from './textures.js';
+import { feltCanvas, woodCanvas, tileBodyColor } from './textures.js';
 import { WIND_NAMES } from '../core/tiles.js';
 
 // 牌の寸法（幅を1とした単位）
@@ -199,7 +199,7 @@ export class Table3D {
     this.geoBlue.translate(0, 0, -TT / 2 + BLUE_T / 2);
     this.geoFace = new THREE.PlaneGeometry(TW - 2 * CH - 0.02, TH - 2 * CH - 0.02);
     this.geoFace.translate(0, 0, TT / 2 + 0.002);
-    this.matWhite = new THREE.MeshPhysicalMaterial({ color: FACE_BG, roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.25 });
+    this.matWhite = new THREE.MeshPhysicalMaterial({ color: tileBodyColor('white'), roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.25 });
     this.matBlue = new THREE.MeshPhysicalMaterial({ color: '#6fbfe9', roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.25 });
     this.faceTex = new Map();
     const aniso = this.renderer.capabilities.getMaxAnisotropy();
@@ -209,6 +209,12 @@ export class Table3D {
       t.anisotropy = aniso;
       this.faceTex.set(key, t);
     }
+  }
+
+  // 牌のデザインを切り替える（絵柄のキャンバスは描き直し済みのものを使う）
+  setTileTheme(theme) {
+    this.matWhite.color.set(tileBodyColor(theme));
+    for (const t of this.faceTex.values()) t.needsUpdate = true;
   }
 
   setTiles(tileSet) {
