@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0b1210">
+  <title>麻雀 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@900&family=Noto+Sans+JP:wght@500;700;900&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div id="stage"></div>
+
+    <!-- 対局中の画面 -->
+    <div id="hud" class="hidden">
+      <div id="mode-label"></div>
+      <button id="menu-btn" class="round-btn" aria-label="メニュー">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M19.4 13a7.8 7.8 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.8 7.8 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+      </button>
+      <div class="seat-label" data-seat="0"></div>
+      <div class="seat-label" data-seat="1"></div>
+      <div class="seat-label" data-seat="2"></div>
+      <div class="seat-label" data-seat="3"></div>
+      <div id="choices"></div>
+      <div id="actions"></div>
+      <div id="announce-layer"></div>
+      <div id="toast"></div>
+    </div>
+
+    <!-- タイトル画面 -->
+    <div id="title" class="screen">
+      <div class="title-inner">
+        <div class="title-tiles" aria-hidden="true"></div>
+        <h1 class="title-logo">
+          <span class="logo-ja">麻雀</span>
+          <span class="logo-en">MAHJONG&nbsp;3D</span>
+        </h1>
+        <p class="title-sub">4人打ち　リーチ麻雀</p>
+        <div class="title-buttons">
+          <button id="btn-start" class="big-btn gold">スタート</button>
+          <button id="btn-settings" class="big-btn steel">設定</button>
+        </div>
+        <p class="title-summary" id="title-summary"></p>
+      </div>
+    </div>
+
+    <!-- 設定 -->
+    <div id="settings" class="modal hidden">
+      <div class="panel">
+        <h2>設定</h2>
+        <div class="setting-row">
+          <span class="setting-name">対局</span>
+          <div class="seg" data-key="length">
+            <button data-value="tonpu">東風戦</button>
+            <button data-value="hanchan">半荘戦</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-name">赤ドラ</span>
+          <div class="seg" data-key="aka">
+            <button data-value="true">あり</button>
+            <button data-value="false">なし</button>
+          </div>
+        </div>
+        <div class="setting-row cpu-row" data-cpu="0"><span class="setting-name">CPU1</span><div class="seg level"></div></div>
+        <div class="setting-row cpu-row" data-cpu="1"><span class="setting-name">CPU2</span><div class="seg level"></div></div>
+        <div class="setting-row cpu-row" data-cpu="2"><span class="setting-name">CPU3</span><div class="seg level"></div></div>
+        <div class="setting-row">
+          <span class="setting-name">効果音</span>
+          <div class="seg" data-key="sound">
+            <button data-value="true">オン</button>
+            <button data-value="false">オフ</button>
+          </div>
+        </div>
+        <div class="panel-buttons">
+          <button id="btn-settings-close" class="big-btn gold small">OK</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 対局中メニュー -->
+    <div id="menu" class="modal hidden">
+      <div class="panel narrow">
+        <h2>メニュー</h2>
+        <div class="setting-row">
+          <span class="setting-name">効果音</span>
+          <div class="seg" data-key="sound">
+            <button data-value="true">オン</button>
+            <button data-value="false">オフ</button>
+          </div>
+        </div>
+        <div class="panel-buttons">
+          <button id="btn-menu-close" class="big-btn gold small">対局に戻る</button>
+          <button id="btn-quit" class="big-btn steel small">タイトルへ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 和了・流局の結果 -->
+    <div id="result" class="modal hidden"><div class="panel result-panel"></div></div>
+
+    <div id="rotate-hint">
+      <div class="rotate-icon"></div>
+      <p>スマートフォンを横向きにしてお楽しみください</p>
+    </div>
+    <div id="loading">読み込み中…</div>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
