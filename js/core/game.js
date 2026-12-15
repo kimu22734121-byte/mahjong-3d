@@ -35,6 +35,27 @@ export class Game {
     this.sticks = 0;
     this.finished = false;
     this.history = [];
+    // セーブデータからの再開（局の始めの状態）
+    const r = settings.resume;
+    if (r) {
+      this.roundWind = r.roundWind;
+      this.kyoku = r.kyoku;
+      this.honba = r.honba;
+      this.sticks = r.sticks;
+      r.scores.forEach((v, i) => { this.players[i].score = v; });
+    }
+  }
+
+  // 局の始めの状態（セーブ用）
+  snapshot() {
+    return {
+      settings: { aka: this.settings.aka !== false, length: this.settings.length, levels: this.settings.levels.slice() },
+      roundWind: this.roundWind,
+      kyoku: this.kyoku,
+      honba: this.honba,
+      sticks: this.sticks,
+      scores: this.players.map((p) => p.score),
+    };
   }
 
   get dealer() { return this.kyoku; }

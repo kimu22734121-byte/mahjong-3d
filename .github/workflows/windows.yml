@@ -1,0 +1,151 @@
+# Windows版（インストーラー exe）のビルドと配布
+# - PR と main への push：ビルドして、インストール・起動・セーブ・更新のお知らせを確認（exe は Artifacts に置く）
+# - v1.2.3 のようなタグを push したとき：同じ確認をしてから GitHub のリリースを作り、
+#   Mahjong3D-Setup.exe と自動更新用の latest.yml・blockmap を置く
+name: Windows版のビルド
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 依存パッケージのインストール
+        run: npm ci
+
+      - name: ロジックのテスト
+        run: npm test
+
+      - name: タグと package.json のバージョンが同じか確認
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($tag -ne "v$ver") { throw "タグ $tag と package.json のバージョン $ver が違います。npm version で上げてからタグを push してください" }
+
+      - name: インストーラーのビルド
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: インストールして起動を確認
+        shell: pwsh
+        env:
+          SMOKE_OUT: ${{ runner.temp }}\smoke
+        run: |
+          Start-Process -FilePath dist\Mahjong3D-Setup.exe -ArgumentList '/S' -Wait
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Mahjong3D\Mahjong3D.exe'
+          if (-not (Test-Path $exe)) {
+            Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Depth 1 | Select-Object FullName
+            throw "インストール先に Mahjong3D.exe がありません"
+          }
+          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) '麻雀 3D.lnk'
+          if (-not (Test-Path $lnk)) { throw "デスクトップのショートカットがありません" }
+          node tests/electron-smoke.cjs "$exe"
+
+      - name: 確認時の画面を保存
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-screenshots
+          path: ${{ runner.temp }}\smoke\*.png
+          if-no-files-found: ignore
+
+      - name: インストーラーを保存
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mahjong3D-Setup
+          path: dist/Mahjong3D-Setup.exe
+
+      - name: GitHub のリリースに置く
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $files = @('dist/Mahjong3D-Setup.exe', 'dist/Mahjong3D-Setup.exe.blockmap', 'dist/latest.yml')
+          foreach ($f in $files) { if (-not (Test-Path $f)) { throw "$f がありません" } }
+          gh release view $tag --repo '${{ github.repository }}' *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber --repo '${{ github.repository }}'
+          } else {
+            gh release create $tag @files --repo '${{ github.repository }}' --title "麻雀 3D $tag" --generate-notes --latest
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'リリースに置けませんでした' }
+
+  # リリースした exe で、古いバージョンから本当に更新できるかを確かめる
+  # （タグの push でリリースしたあと。手動実行では最新リリースに対して確認する）
+  update-test:
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 依存パッケージのインストール
+        run: npm ci
+
+      - name: 古いバージョン（0.0.1）をビルドしてインストール
+        shell: pwsh
+        run: |
+          $env:EXPECTED = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          "EXPECTED=$env:EXPECTED" | Out-File -FilePath $env:GITHUB_ENV -Append
+          npm version 0.0.1 --no-git-tag-version --allow-same-version
+          npx electron-builder --win nsis --x64 --publish never
+          if ($LASTEXITCODE -ne 0) { throw 'ビルドに失敗しました' }
+          Start-Process -FilePath dist\Mahjong3D-Setup.exe -ArgumentList '/S' -Wait
+
+      - name: 起動して最新リリースへ更新
+        shell: pwsh
+        env:
+          SMOKE_OUT: ${{ runner.temp }}\update
+        run: |
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Mahjong3D\Mahjong3D.exe'
+          $before = (Get-Item $exe).VersionInfo.ProductVersion
+          Write-Host "更新前のバージョン：$before"
+          # リリース直後は GitHub 側の反映が遅れることがあるので、最大3回試す
+          $ok = $false
+          for ($i = 1; $i -le 3 -and -not $ok; $i++) {
+            node tests/electron-update.cjs "$exe" $env:EXPECTED
+            if ($LASTEXITCODE -eq 0) { $ok = $true } else { Write-Host "やり直します（$i 回目）"; Start-Sleep 60 }
+          }
+          if (-not $ok) { throw '更新のお知らせが出ませんでした' }
+          # インストーラーが終わるのを待つ
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep 5
+            $now = (Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+            if ($now -like "$env:EXPECTED*") { break }
+          }
+          Write-Host "更新後のバージョン：$now"
+          Get-Process Mahjong3D -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not ($now -like "$env:EXPECTED*")) { throw "更新後のバージョンが $env:EXPECTED になっていません" }
+
+      - name: 確認時の画面を保存
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-screenshots
+          path: ${{ runner.temp }}\update\*.png
+          if-no-files-found: ignore

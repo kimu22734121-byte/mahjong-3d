@@ -8,9 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0b1210">
   <title>麻雀 3D</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@900&family=Noto+Sans+JP:wght@500;700;900&display=swap">
+  <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -46,11 +44,19 @@
         </h1>
         <p class="title-sub">4人打ち　リーチ麻雀</p>
         <div class="title-buttons">
+          <button id="btn-continue" class="big-btn gold hidden">つづきから</button>
           <button id="btn-start" class="big-btn gold">スタート</button>
-          <button id="btn-settings" class="big-btn steel">設定</button>
+        </div>
+        <div class="title-buttons sub">
+          <button id="btn-settings" class="big-btn steel small">設定</button>
+          <button id="btn-savedata" class="big-btn steel small">セーブデータ</button>
         </div>
         <p class="title-summary" id="title-summary"></p>
       </div>
+      <a id="btn-download" class="dl-btn" href="https://github.com/kimu22734121-byte/mahjong-3d/releases/latest/download/Mahjong3D-Setup.exe" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10 4.5v7H3zm0 13 7 1v-7H3zm8 1.2 10 1.3v-8.5H11zM11 4.3 21 3v8.5H11z"/></svg>
+        <span>Windows版をダウンロード</span>
+      </a>
     </div>
 
     <!-- 設定 -->
@@ -94,6 +100,20 @@
       </div>
     </div>
 
+    <!-- セーブデータ -->
+    <div id="savedata" class="modal hidden">
+      <div class="panel">
+        <h2>セーブデータ</h2>
+        <div class="save-body"></div>
+        <p class="save-note">対局の進み具合は局が始まるたびに自動で保存されます。ファイルに書き出しておけば、別のパソコンや Web 版／Windows 版の間で引き継げます。</p>
+        <div class="panel-buttons wrap">
+          <button id="btn-export" class="big-btn gold small">ファイルに書き出す</button>
+          <button id="btn-import" class="big-btn gold small">ファイルから読み込む</button>
+          <button id="btn-savedata-close" class="big-btn steel small">閉じる</button>
+        </div>
+      </div>
+    </div>
+
     <!-- 対局中メニュー -->
     <div id="menu" class="modal hidden">
       <div class="panel narrow">
@@ -114,8 +134,9 @@
         </div>
         <div class="panel-buttons">
           <button id="btn-menu-close" class="big-btn gold small">対局に戻る</button>
-          <button id="btn-quit" class="big-btn steel small">タイトルへ</button>
+          <button id="btn-quit" class="big-btn steel small">中断してタイトルへ</button>
         </div>
+        <p class="save-note">中断した対局は、タイトル画面の「つづきから」でこの局の始めから再開できます。</p>
       </div>
     </div>
 
@@ -125,6 +146,16 @@
     <div id="rotate-hint">
       <div class="rotate-icon"></div>
       <p>スマートフォンを横向きにしてお楽しみください</p>
+    </div>
+    <!-- Windows版：新しいバージョンのお知らせ -->
+    <div id="update-bar" class="hidden" role="status">
+      <div class="update-text">
+        <div class="update-title"></div>
+        <div class="update-sub"></div>
+        <div class="update-progress hidden"><i></i></div>
+      </div>
+      <button id="btn-update" class="update-go"></button>
+      <button id="btn-update-later" class="update-later">あとで</button>
     </div>
     <div id="loading">読み込み中…</div>
   </div>
