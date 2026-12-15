@@ -1,0 +1,85 @@
+# ボタンひとつでリリースする
+# GitHub の「Actions」→「リリース」→「Run workflow」で、バージョンの上げ方を選んで実行する。
+#  1. 選んだとおりに package.json のバージョンを上げて main にコミットする（「そのまま」なら上げない）
+#  2. タグ（例：v1.2.0）を作る
+#  3. 「Windows版のビルド」を呼び出して、ビルド・確認・リリース作成・更新の確認まで行う
+name: リリース
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'バージョンの上げ方（そのまま＝今の番号でリリース／patch＝不具合の修正 1.1.0→1.1.1／minor＝機能の追加 1.1.0→1.2.0／major＝大きな変更 1.1.0→2.0.0）'
+        type: choice
+        options: [そのまま, patch, minor, major]
+        default: patch
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: バージョンを決めてタグを作る
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: main から実行しているか確認
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::リリースは main ブランチから実行してください（Run workflow の「Use workflow from」で main を選ぶ）"
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: バージョンを上げて main にコミット
+        if: inputs.bump != 'そのまま'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          npm version "${{ inputs.bump }}" --no-git-tag-version
+          ver=$(node -p "require('./package.json').version")
+          git commit -am "バージョンを ${ver} に上げる"
+          git push origin HEAD:main
+
+      - name: タグを作る
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(node -p "require('./package.json').version")
+          tag="v${ver}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::${tag} はもうリリースされています。patch・minor・major のどれかを選んでバージョンを上げてください"
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null; then
+            # 前回ビルドに失敗してタグだけ残っている場合は、タグを今の main に付け直してやり直す
+            echo "タグ ${tag} はあるがリリースはないので、今の main に付け直します"
+            git push origin ":refs/tags/${tag}"
+          fi
+          git tag -d "$tag" > /dev/null 2>&1 || true
+          git tag -a "$tag" -m "麻雀 3D ${tag}"
+          git push origin "$tag"
+          echo "### ${tag} をリリースします" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Windows版をビルドしてリリース
+    needs: prepare
+    uses: ./.github/workflows/windows.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
