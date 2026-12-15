@@ -1,6 +1,6 @@
 {
   "name": "mahjong-3d",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "ブラウザでもWindowsでも遊べる3D麻雀（4人打ち・CPU対戦）",
