@@ -149,8 +149,9 @@ vendor/               three.js r187（MIT ライセンス）
 fonts/                Noto Sans JP / Noto Serif JP のサブセット（woff2、SIL OFL）
 electron/main.cjs     Windows版のメインプロセス（ウィンドウ、app:// でのファイル配信、保存ダイアログ）
 electron/preload.cjs  Windows版でページに window.desktop を渡す
-build/icon.png        Windows版のアイコン
+build/icon.png        Windows版のアイコン（緑のフェルトと木のフチの上に「麻雀 3D」と書いた牌）
 tools/build-fonts.py  フォントのサブセットを作り直すスクリプト
+tools/build-icon.cjs  アイコンを作り直すスクリプト（npm start 中に node tools/build-icon.cjs build/icon.png）
 tests/                自動テスト
 .github/workflows/    Windows版のビルドとテスト（GitHub Actions）
 ```
