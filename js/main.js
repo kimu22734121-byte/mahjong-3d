@@ -15,10 +15,13 @@ const $ = (sel) => document.querySelector(sel);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 設定 ----------
-const DEFAULTS = { length: 'hanchan', aka: true, levels: [2, 2, 2], sound: true, bgm: true, river: 'me' };
+const DEFAULTS = { length: 'hanchan', aka: true, levels: [2, 2, 2], sound: true, bgm: true, river: 'player', riverV: 2, tiles: 'white' };
 function loadSettings() {
   try {
     const s = JSON.parse(localStorage.getItem('mahjong3d-settings') || '{}');
+    // 河の向きの最初の設定を「打った人向き」に戻したので、前の版で保存された値は使わない
+    if (s.riverV !== 2) { delete s.river; s.riverV = 2; }
+    if (s.tiles !== 'white' && s.tiles !== 'black') delete s.tiles;
     return { ...DEFAULTS, ...s, levels: Array.isArray(s.levels) && s.levels.length === 3 ? s.levels : DEFAULTS.levels };
   } catch (e) { return { ...DEFAULTS }; }
 }
@@ -37,7 +40,7 @@ let game = null;
 
 async function init() {
   await loadTileFont();
-  faces = buildFaceCanvases();
+  faces = buildFaceCanvases(settings.tiles);
   faceUrls = new Map([...faces].map(([k, c]) => [k, c.toDataURL()]));
   sound = new Sound();
   sound.setVolume(settings.sound ? 0.8 : 0);
@@ -67,6 +70,9 @@ async function init() {
   ui = new UI(faceUrls, sound);
   table.onLand = (kind) => sound.play(kind === 'draw' ? 'draw' : kind === 'discard' ? 'discard' : 'call');
   table.riverToMe = settings.river !== 'player';
+  currentTheme = settings.tiles;
+  table.setTileTheme(settings.tiles);
+  document.documentElement.dataset.tiles = settings.tiles;
   setupSettingsUI();
   setupTitle();
   setupInput();
@@ -82,6 +88,7 @@ function setupTitle() {
   for (const [k, x, y, r] of picks) {
     const img = document.createElement('img');
     img.src = faceUrls.get(k);
+    img.dataset.key = k;
     img.style.left = x; img.style.top = y;
     img.style.setProperty('--r', r);
     img.style.animationDelay = `${Math.random() * -6}s`;
@@ -129,11 +136,13 @@ function applySettings(s) {
   if (typeof s.sound === 'boolean') settings.sound = s.sound;
   if (typeof s.bgm === 'boolean') settings.bgm = s.bgm;
   if (s.river === 'me' || s.river === 'player') settings.river = s.river;
+  if (s.tiles === 'white' || s.tiles === 'black') settings.tiles = s.tiles;
   if (Array.isArray(s.levels) && s.levels.length === 3 && s.levels.every((l) => Number.isInteger(l) && l >= 0 && l <= 4)) settings.levels = s.levels.slice();
   saveSettings();
   sound.setVolume(settings.sound ? 0.8 : 0);
   music.setEnabled(settings.bgm);
   applyRiverFacing();
+  applyTileTheme();
   refreshSettingsUI();
 }
 
@@ -206,10 +215,29 @@ function showTitle() {
 
 // ---------- 設定画面 ----------
 let refreshSettingsUI = () => {};
+// 牌のデザイン（白・黒）を切り替える：3D の牌、画面の牌の画像、タイトルの飾りをすべて描き直す
+let currentTheme = null;
+function applyTileTheme() {
+  if (!table || currentTheme === settings.tiles) return;
+  currentTheme = settings.tiles;
+  buildFaceCanvases(settings.tiles, faces);
+  for (const [k, c] of faces) faceUrls.set(k, c.toDataURL());
+  table.setTileTheme(settings.tiles);
+  document.querySelectorAll('.title-tiles img[data-key]').forEach((img) => { img.src = faceUrls.get(img.dataset.key); });
+  document.documentElement.dataset.tiles = settings.tiles;
+  // 左上のドラ表示も描き直す
+  const box = document.querySelector('#mode-label .mode-dora');
+  if (box) box.dataset.key = '';
+  if (game) refresh();
+}
+
 // 相手の捨て牌を自分向きに置くかどうか
 function applyRiverFacing() {
   if (!table) return;
   table.riverToMe = settings.river !== 'player';
+  currentTheme = settings.tiles;
+  table.setTileTheme(settings.tiles);
+  document.documentElement.dataset.tiles = settings.tiles;
   if (table.lastGame) table.layout(table.lastGame, { fast: true });
 }
 function setupSettingsUI() {
@@ -239,6 +267,7 @@ function setupSettingsUI() {
       if (key === 'sound') { sound.setVolume(settings.sound ? 0.8 : 0); }
       if (key === 'bgm') { sound.unlock(); music.setEnabled(settings.bgm); music.resume(); }
       if (key === 'river') applyRiverFacing();
+      if (key === 'tiles') applyTileTheme();
       sound.play('button');
       saveSettings();
       refresh();

@@ -314,3 +314,6 @@ button { font-family: inherit; cursor: pointer; }
 .update-go:disabled { opacity: 0.5; cursor: default; }
 .update-go.hidden { display: none; }
 .update-later { background: rgba(255,255,255,0.08); color: #d6e2de; border-color: rgba(255,255,255,0.25); }
+
+/* 牌の色「黒」のときの画面の牌（下地の色） */
+[data-tiles="black"] .tile-img { background-color: #17191e; }

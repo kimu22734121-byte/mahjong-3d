@@ -3,11 +3,25 @@ export const FACE_W = 256;
 export const FACE_H = 344;
 export const TILE_FONT = '"Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", serif';
 
-const INK = '#16233f';
-const RED = '#c4262e';
-const GREEN = '#1f7a45';
-const BLUE = '#1c4f9c';
-export const FACE_BG = '#f7f4ec';
+// 牌のデザイン：白（白地に濃い色）と黒（黒地に白・明るい色）
+export const TILE_THEMES = {
+  white: {
+    ink: '#16233f', red: '#c4262e', green: '#1f7a45', blue: '#1c4f9c', bg: '#f7f4ec',
+    grad: ['#fbf9f3', '#f1ede2'], haku: '#3d7fd0', eye: '#16233f', body: '#f7f4ec',
+  },
+  black: {
+    ink: '#f4f1e8', red: '#ff5b5f', green: '#41d68a', blue: '#62b1ff', bg: '#17191e',
+    grad: ['#23262d', '#121418'], haku: '#9cccff', eye: '#17191e', body: '#2a2d34',
+  },
+};
+let INK, RED, GREEN, BLUE, FACE_BG, THEME;
+function useTheme(name) {
+  THEME = TILE_THEMES[name] || TILE_THEMES.white;
+  ({ ink: INK, red: RED, green: GREEN, blue: BLUE, bg: FACE_BG } = THEME);
+}
+useTheme('white');
+// 牌の本体（白い部分）の色
+export const tileBodyColor = (name) => (TILE_THEMES[name] || TILE_THEMES.white).body;
 
 const KANJI_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
 
@@ -26,8 +40,8 @@ export async function loadTileFont() {
 
 function faceBase(ctx) {
   const g = ctx.createLinearGradient(0, 0, 0, FACE_H);
-  g.addColorStop(0, '#fbf9f3');
-  g.addColorStop(1, '#f1ede2');
+  g.addColorStop(0, THEME.grad[0]);
+  g.addColorStop(1, THEME.grad[1]);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, FACE_W, FACE_H);
 }
@@ -37,6 +51,11 @@ function text(ctx, str, x, y, size, color, weight = 900) {
   ctx.fillStyle = color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  // 同じ色でふちを描いて、文字を少し太くする（離れた河の牌でも読みやすく）
+  ctx.strokeStyle = color;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size * 0.045;
+  ctx.strokeText(str, x, y);
   ctx.fillText(str, x, y);
 }
 
@@ -207,7 +226,7 @@ function drawBird(ctx, cx, cy, red) {
   ctx.beginPath(); ctx.moveTo(-46, -86); ctx.lineTo(-76, -76); ctx.lineTo(-46, -72); ctx.fill();
   ctx.fillStyle = FACE_BG;
   ctx.beginPath(); ctx.arc(-24, -90, 8, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = INK;
+  ctx.fillStyle = THEME.eye;
   ctx.beginPath(); ctx.arc(-25, -90, 4, 0, Math.PI * 2); ctx.fill();
   // 冠羽
   ctx.strokeStyle = BLUE; ctx.lineWidth = 5;
@@ -226,7 +245,7 @@ function drawHonor(ctx, k) {
   const cx = FACE_W / 2, cy = FACE_H / 2;
   if (k === 31) {
     // 白：枠だけ
-    ctx.strokeStyle = '#3d7fd0';
+    ctx.strokeStyle = THEME.haku;
     ctx.lineWidth = 9;
     roundRect(ctx, 46, 62, FACE_W - 92, FACE_H - 124, 12);
     ctx.stroke();
@@ -240,7 +259,8 @@ function drawHonor(ctx, k) {
   text(ctx, chars[k - 27], cx, cy + 6, 196, color);
 }
 
-export function drawTileFace(canvas, kind, red) {
+export function drawTileFace(canvas, kind, red, theme = 'white') {
+  useTheme(theme);
   canvas.width = FACE_W;
   canvas.height = FACE_H;
   const ctx = canvas.getContext('2d');
@@ -258,12 +278,12 @@ export function drawTileFace(canvas, kind, red) {
 }
 
 // 各牌の画像（UI表示用の dataURL も作る）
-export function buildFaceCanvases() {
-  const map = new Map();
-  for (let k = 0; k < 34; k++) {
-    map.set(`${k}`, drawTileFace(document.createElement('canvas'), k, false));
-  }
-  for (const k of [4, 13, 22]) map.set(`${k}r`, drawTileFace(document.createElement('canvas'), k, true));
+// map を渡すと、その中のキャンバスに描き直す（デザインの切り替え用）
+export function buildFaceCanvases(theme = 'white', map = new Map()) {
+  const canvasFor = (key) => map.get(key) || document.createElement('canvas');
+  for (let k = 0; k < 34; k++) map.set(`${k}`, drawTileFace(canvasFor(`${k}`), k, false, theme));
+  for (const k of [4, 13, 22]) map.set(`${k}r`, drawTileFace(canvasFor(`${k}r`), k, true, theme));
+  useTheme('white');
   return map;
 }
 
